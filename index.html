@@ -80,7 +80,8 @@
   <button data-v="inicio" class="act">Mi semana</button>
   <button data-v="actividad">Registrar actividad</button>
   <button data-v="ligas">Ligas</button>
-  <button data-v="usuarios">Usuarios y cuestionario</button>
+  <button data-v="usuarios">Usuarios</button>
+  <button data-v="cuestionario">Cuestionario</button>
   <button data-v="niveles">Niveles</button>
 </nav>
 <main>
@@ -164,7 +165,11 @@
         <div class="msg" id="mUsuario"></div>
       </div>
     </div>
-    <div class="card" style="margin-top:14px">
+  </section>
+
+  <!-- ===== CUESTIONARIO ===== -->
+  <section data-vista="cuestionario" hidden>
+    <div class="card">
       <h2>Cuestionario de nivel</h2>
       <p class="muted">Lo rellena el usuario seleccionado arriba. Edad, IMC y 10 preguntas suman hasta 46 puntos, y la puntuación decide el nivel de partida.</p>
       <div class="grid2">
@@ -296,7 +301,7 @@ function aviso(el, texto, ok) { $(el).textContent = texto; $(el).className = 'ms
 async function cargarUsuarios(seleccionar) {
   usuarios = await db.lista('usuario');
   const s = $('selUsuario'); const antes = seleccionar || s.value;
-  s.replaceChildren(...(usuarios.length ? usuarios.map((u) => new Option(u.nombre_apellidos, u.id_usuario)) : [new Option('Crea un usuario en «Usuarios y cuestionario»', '')]));
+  s.replaceChildren(...(usuarios.length ? usuarios.map((u) => new Option(u.nombre_apellidos, u.id_usuario)) : [new Option('Crea un usuario en la pestaña «Usuarios»', '')]));
   if (antes && usuarios.some((u) => String(u.id_usuario) === String(antes))) s.value = antes;
 }
 
@@ -391,8 +396,8 @@ async function crearUsuario() {
   const u = await db.insertar('usuario', { nombre_apellidos: nombre, fecha_nacimiento: $('uNac').value || null, correo_electronico: $('uMail').value.trim() || null, id_garmin: $('uGarmin').value.trim() || null });
   ['uNombre', 'uNac', 'uMail', 'uGarmin'].forEach((k) => { $(k).value = ''; });
   await cargarUsuarios(u.id_usuario);
-  prepararCuestionario();
-  aviso('mUsuario', `Usuario creado. Ahora rellena su cuestionario, aquí debajo, para asignarle nivel.`, true);
+  await mostrar('cuestionario');
+  aviso('mCuest', `Usuario creado. Ahora rellena su cuestionario para asignarle nivel.`, true);
 }
 /* ===================== CUESTIONARIO DE NIVEL (máx. 46 puntos) =====================
    Edad (0–3) + IMC (0–2) + 10 preguntas (cada opción vale su posición: 0, 1, 2…) */
@@ -467,7 +472,7 @@ async function mostrar(v) {
     if (v === 'inicio') await pintarInicio();
     if (v === 'ligas') await cargarLigas();
     if (v === 'niveles') pintarNiveles();
-    if (v === 'usuarios') prepararCuestionario();
+    if (v === 'cuestionario') prepararCuestionario();
   } catch (e) { console.error(e); }
 }
 const seguro = (fn, msg) => async () => { try { await fn(); } catch (e) { console.error(e); aviso(msg, 'Error: ' + (e.message || e)); } };
