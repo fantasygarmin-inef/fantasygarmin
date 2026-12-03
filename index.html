@@ -1,0 +1,436 @@
+<!-- prueba -->
+hola<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FantasyGarmin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  /* =========================================================
+     FantasyGarmin · App de la asignatura Tecnología (INEF A Coruña)
+     Cada semana (lunes a domingo) tus kilómetros se convierten en puntos
+     según tu nivel, y compites en ligas con tus amigos.
+     ========================================================= */
+  :root {
+    --bg: #f4f1ea; --card: #ffffff; --ink: #1b1d1f; --muted: #6b6f73; --line: #e2ddd2;
+    --accent: #e8551c; --accent-ink: #ffffff; --ok: #2f7d4a; --bad: #b3261e; --soft: #fbe6dc;
+    --f: "Archivo", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #141516; --card: #1e2022; --ink: #eeeae2; --muted: #9a9ea3; --line: #2e3134;
+    --accent: #ff7a45; --accent-ink: #141516; --ok: #6fcf8f; --bad: #ff8a80; --soft: #3a2218; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f); font-size: 15px; }
+  header { padding: 20px 16px 12px; max-width: 980px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
+  h1 { margin: 0; font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .lema { margin: 2px 0 0; color: var(--muted); font-size: 0.92rem; }
+  .estado { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+  .estado.on { color: var(--ok); border-color: var(--ok); }
+  nav { max-width: 980px; margin: 0 auto; padding: 0 16px; display: flex; gap: 6px; flex-wrap: wrap; }
+  nav button { font: inherit; font-weight: 600; background: transparent; border: 1px solid var(--line); color: var(--ink); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+  nav button.act { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 1.05rem; }
+  .muted { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin: 10px 0 4px; }
+  input, select { font: inherit; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  button.prim { font: inherit; font-weight: 700; margin-top: 14px; background: var(--accent); color: var(--accent-ink); border: 0; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+  button.prim:disabled { opacity: .5; cursor: default; }
+  .msg { margin-top: 10px; font-size: 0.88rem; min-height: 1.2em; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+  th.n { text-align: right; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 12px; }
+  .stat b { display: block; font-size: 1.6rem; font-family: var(--mono); }
+  .stat span { font-size: 0.78rem; color: var(--muted); }
+  .barra { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .barra i { display: block; height: 100%; background: var(--accent); }
+  .chip { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--accent); font-weight: 600; }
+  .ok-t { color: var(--ok); font-weight: 600; } .bad-t { color: var(--bad); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Fantasy<span>Garmin</span></h1>
+    <p class="lema">Corre, suma puntos según tu nivel y gana la liga de tus amigos.</p>
+  </div>
+  <span class="estado" id="estado">…</span>
+</header>
+<nav id="nav">
+  <button data-v="inicio" class="act">Mi semana</button>
+  <button data-v="actividad">Registrar actividad</button>
+  <button data-v="ligas">Ligas</button>
+  <button data-v="usuarios">Usuarios y cuestionario</button>
+  <button data-v="niveles">Niveles</button>
+</nav>
+<main>
+  <div class="card">
+    <label for="selUsuario" style="margin-top:0">Usuario</label>
+    <select id="selUsuario"></select>
+  </div>
+
+  <!-- ===== MI SEMANA ===== -->
+  <section data-vista="inicio">
+    <div class="card">
+      <h2 id="tSemana">Semana actual</h2>
+      <p class="muted" id="infoNivel"></p>
+      <div class="stats">
+        <div class="stat"><b id="sKm">0</b><span>km válidos</span></div>
+        <div class="stat"><b id="sDias">0</b><span>días activos</span></div>
+        <div class="stat"><b id="sBonus">0</b><span>bonus</span></div>
+        <div class="stat"><b id="sPuntos">0</b><span>puntos de la semana</span></div>
+      </div>
+      <p class="muted" id="txtBonus" style="margin-bottom:0"></p>
+      <div class="barra"><i id="barBonus" style="width:0%"></i></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Actividades de esta semana</h2>
+      <div class="scroll"><table id="tabActs"></table></div>
+    </div>
+  </section>
+
+  <!-- ===== REGISTRAR ACTIVIDAD ===== -->
+  <section data-vista="actividad" hidden>
+    <div class="card">
+      <h2>Registrar actividad</h2>
+      <p class="muted">Mientras Garmin no nos dé acceso a su API, las carreras se registran a mano con los datos del reloj.</p>
+      <div class="grid2">
+        <div><label for="aFecha">Fecha</label><input type="date" id="aFecha"></div>
+        <div><label for="aKm">Distancia (km)</label><input type="number" id="aKm" min="0" step="0.01" placeholder="5"></div>
+        <div><label for="aMin">Tiempo (minutos)</label><input type="number" id="aMin" min="0" step="0.1" placeholder="30"></div>
+      </div>
+      <button class="prim" id="bAct">Guardar actividad</button>
+      <div class="msg" id="mAct"></div>
+    </div>
+  </section>
+
+  <!-- ===== LIGAS ===== -->
+  <section data-vista="ligas" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h2>Crear liga</h2>
+        <label for="lNombre">Nombre</label><input id="lNombre" placeholder="Liga INEF">
+        <label for="lInicio">Empieza el lunes</label><input type="date" id="lInicio">
+        <label for="lSemanas">Número de semanas</label><input type="number" id="lSemanas" min="1" value="4">
+        <label for="lMax">Máximo de participantes</label><input type="number" id="lMax" min="2" value="10">
+        <button class="prim" id="bLiga">Crear liga</button>
+        <div class="msg" id="mLiga"></div>
+      </div>
+      <div class="card">
+        <h2>Unirse a una liga</h2>
+        <label for="lCodigo">Código de invitación</label><input id="lCodigo" placeholder="ABC123" style="text-transform:uppercase">
+        <button class="prim" id="bUnir">Unirme</button>
+        <div class="msg" id="mUnir"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Clasificación</h2>
+      <label for="selLiga" style="margin-top:0">Liga</label><select id="selLiga"></select>
+      <p class="muted" id="infoLiga"></p>
+      <div class="scroll"><table id="tabClasif"></table></div>
+    </div>
+  </section>
+
+  <!-- ===== USUARIOS ===== -->
+  <section data-vista="usuarios" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h2>Nuevo usuario</h2>
+        <label for="uNombre">Nombre y apellidos</label><input id="uNombre">
+        <label for="uNac">Fecha de nacimiento</label><input type="date" id="uNac">
+        <label for="uMail">Correo electrónico</label><input type="email" id="uMail">
+        <label for="uGarmin">ID de Garmin</label><input id="uGarmin">
+        <button class="prim" id="bUsuario">Crear usuario</button>
+        <div class="msg" id="mUsuario"></div>
+      </div>
+      <div class="card">
+        <h2>Cuestionario de nivel</h2>
+        <p class="muted">Lo rellena el usuario seleccionado arriba. La puntuación total (0–46) decide su nivel.</p>
+        <label for="cPeso">Peso (kg)</label><input type="number" id="cPeso" step="0.1">
+        <label for="cAltura">Altura (cm)</label><input type="number" id="cAltura">
+        <label for="cPuntos">Puntuación total del cuestionario (0–46)</label><input type="number" id="cPuntos" min="0" max="46">
+        <button class="prim" id="bCuest">Guardar cuestionario</button>
+        <div class="msg" id="mCuest"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== NIVELES ===== -->
+  <section data-vista="niveles" hidden>
+    <div class="card">
+      <h2>Niveles: así se hace la competición justa</h2>
+      <p class="muted">Quien empieza a correr gana más puntos por kilómetro y necesita menos días para el bonus de +40. Así pueden competir personas activas e irregulares, jóvenes y mayores.</p>
+      <div class="scroll"><table id="tabNiveles"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ===================== CONFIGURACIÓN =====================
+   Pegad aquí los datos de vuestro proyecto de Supabase
+   (Project Settings > API). Si se dejan vacíos, la app funciona
+   en "modo demo" guardando los datos solo en este navegador. */
+const SUPABASE_URL = '';
+const SUPABASE_ANON_KEY = '';
+
+const BONUS = 40;
+const NIVELES_DEMO = [
+  { id_nivel: 1, nombre_nivel: 'Iniciación',   puntos_por_km: 15, dias_exigidos_bonus: 2, distancia_minima_actividad: 2, ritmo_minimo_valido: 9.00, puntuacion_minima_cuestionario: 0,  puntuacion_maxima_cuestionario: 10 },
+  { id_nivel: 2, nombre_nivel: 'Principiante', puntos_por_km: 10, dias_exigidos_bonus: 2, distancia_minima_actividad: 3, ritmo_minimo_valido: 8.25, puntuacion_minima_cuestionario: 11, puntuacion_maxima_cuestionario: 20 },
+  { id_nivel: 3, nombre_nivel: 'Intermedio',   puntos_por_km: 5,  dias_exigidos_bonus: 3, distancia_minima_actividad: 4, ritmo_minimo_valido: 7.50, puntuacion_minima_cuestionario: 21, puntuacion_maxima_cuestionario: 30 },
+  { id_nivel: 4, nombre_nivel: 'Avanzado',     puntos_por_km: 3,  dias_exigidos_bonus: 4, distancia_minima_actividad: 5, ritmo_minimo_valido: 6.75, puntuacion_minima_cuestionario: 31, puntuacion_maxima_cuestionario: 38 },
+  { id_nivel: 5, nombre_nivel: 'Experto',      puntos_por_km: 2,  dias_exigidos_bonus: 5, distancia_minima_actividad: 6, ritmo_minimo_valido: 6.00, puntuacion_minima_cuestionario: 39, puntuacion_maxima_cuestionario: 46 },
+];
+
+/* ===================== ACCESO A DATOS =====================
+   Misma interfaz para Supabase y para el modo demo. */
+const CLAVES = { usuario: 'id_usuario', liga: 'id_liga', semana: 'id_semana', cuestionario: 'id_cuestionario', actividad: 'id_actividad' };
+const usarSupabase = !!(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase);
+const sb = usarSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const local = {
+  leer() { try { return JSON.parse(localStorage.getItem('fantasygarmin') || 'null'); } catch (_) { return null; } },
+  guardar(d) { try { localStorage.setItem('fantasygarmin', JSON.stringify(d)); } catch (_) {} },
+};
+let memoria = local.leer() || { nivel: NIVELES_DEMO, usuario: [], liga: [], semana: [], cuestionario: [], actividad: [], pertenece: [], participa: [], puntua_en: [], _ids: {} };
+const coincide = (fila, filtro) => Object.entries(filtro).every(([k, v]) => String(fila[k]) === String(v));
+
+const db = {
+  async lista(tabla, filtro = {}) {
+    if (sb) { let q = sb.from(tabla).select('*'); for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v); const { data, error } = await q; if (error) throw error; return data; }
+    return memoria[tabla].filter((f) => coincide(f, filtro)).map((f) => ({ ...f }));
+  },
+  async insertar(tabla, fila) {
+    if (sb) { const { data, error } = await sb.from(tabla).insert(fila).select().single(); if (error) throw error; return data; }
+    const k = CLAVES[tabla]; const nueva = { ...fila };
+    if (k) { memoria._ids[tabla] = (memoria._ids[tabla] || 0) + 1; nueva[k] = memoria._ids[tabla]; }
+    memoria[tabla].push(nueva); local.guardar(memoria); return { ...nueva };
+  },
+  async upsert(tabla, fila, claves) {
+    if (sb) { const { error } = await sb.from(tabla).upsert(fila, { onConflict: claves.join(',') }); if (error) throw error; return; }
+    const filtro = Object.fromEntries(claves.map((c) => [c, fila[c]]));
+    const i = memoria[tabla].findIndex((f) => coincide(f, filtro));
+    if (i >= 0) memoria[tabla][i] = { ...memoria[tabla][i], ...fila }; else memoria[tabla].push({ ...fila });
+    local.guardar(memoria);
+  },
+  async actualizar(tabla, filtro, cambios) {
+    if (sb) { let q = sb.from(tabla).update(cambios); for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v); const { error } = await q; if (error) throw error; return; }
+    memoria[tabla].forEach((f, i) => { if (coincide(f, filtro)) memoria[tabla][i] = { ...f, ...cambios }; }); local.guardar(memoria);
+  },
+};
+
+/* ===================== FECHAS Y SEMANAS (lunes a domingo) ===================== */
+const $ = (id) => document.getElementById(id);
+const iso = (d) => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
+const desdeISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const hoy = () => iso(new Date());
+function lunesDe(fecha) { const d = desdeISO(fecha); const dia = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dia); return iso(d); }
+function sumarDias(fecha, n) { const d = desdeISO(fecha); d.setDate(d.getDate() + n); return iso(d); }
+function semanaISO(lunes) { // número de semana ISO y su año
+  const d = desdeISO(lunes); d.setDate(d.getDate() + 3); const anio = d.getFullYear();
+  const primera = new Date(anio, 0, 4); const num = 1 + Math.round(((d - primera) / 86400000 - 3 + ((primera.getDay() + 6) % 7)) / 7);
+  return { num, anio };
+}
+const fmtFecha = (s) => desdeISO(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const fmtRitmo = (r) => { const m = Math.floor(r); const s = Math.round((r - m) * 60); return m + ':' + String(s).padStart(2, '0') + ' min/km'; };
+const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString('es-ES');
+
+async function semanaDe(fecha) {
+  const lunes = lunesDe(fecha);
+  const ya = await db.lista('semana', { fecha_inicio: lunes });
+  if (ya.length) return ya[0];
+  const { num, anio } = semanaISO(lunes);
+  return db.insertar('semana', { num_semana: num, anio, fecha_inicio: lunes, fecha_fin: sumarDias(lunes, 6) });
+}
+
+/* ===================== LÓGICA DEL JUEGO ===================== */
+let niveles = [];
+async function nivelDe(idUsuario) {
+  const p = (await db.lista('pertenece', { id_usuario: idUsuario })).filter((x) => !x.fecha_fin);
+  if (!p.length) return null;
+  return niveles.find((n) => n.id_nivel === Number(p[p.length - 1].id_nivel)) || null;
+}
+const nivelPorPuntos = (pts) => niveles.find((n) => pts >= n.puntuacion_minima_cuestionario && pts <= n.puntuacion_maxima_cuestionario);
+
+// Recalcula la fila de PUNTÚA EN (usuario + semana)
+async function recalcularSemana(idUsuario, idSemana, nivel) {
+  const acts = (await db.lista('actividad', { id_usuario: idUsuario, id_semana: idSemana })).filter((a) => a.valida);
+  const km = acts.reduce((s, a) => s + Number(a.distancia_km), 0);
+  const dias = new Set(acts.map((a) => a.fecha)).size;
+  const bonus = nivel && dias >= nivel.dias_exigidos_bonus ? BONUS : 0;
+  const puntos = acts.reduce((s, a) => s + Number(a.puntos_obtenidos), 0) + bonus;
+  await db.upsert('puntua_en', { id_usuario: idUsuario, id_semana: idSemana, km_validos: km, dias_activos: dias, bonus, puntos_semana: puntos }, ['id_usuario', 'id_semana']);
+  return { km, dias, bonus, puntos };
+}
+
+/* ===================== PANTALLAS ===================== */
+let usuarios = [];
+const usuarioActual = () => Number($('selUsuario').value) || null;
+function aviso(el, texto, ok) { $(el).textContent = texto; $(el).className = 'msg ' + (ok ? 'ok' : 'bad'); }
+
+async function cargarUsuarios(seleccionar) {
+  usuarios = await db.lista('usuario');
+  const s = $('selUsuario'); const antes = seleccionar || s.value;
+  s.replaceChildren(...(usuarios.length ? usuarios.map((u) => new Option(u.nombre_apellidos, u.id_usuario)) : [new Option('Crea un usuario en «Usuarios y cuestionario»', '')]));
+  if (antes && usuarios.some((u) => String(u.id_usuario) === String(antes))) s.value = antes;
+}
+
+async function pintarInicio() {
+  const u = usuarioActual(); const sem = await semanaDe(hoy());
+  $('tSemana').textContent = `Semana ${sem.num_semana} · del ${fmtFecha(sem.fecha_inicio)} al ${fmtFecha(sem.fecha_fin)}`;
+  const tab = $('tabActs'); tab.replaceChildren();
+  if (!u) { $('infoNivel').textContent = 'Selecciona o crea un usuario.'; return; }
+  const nivel = await nivelDe(u);
+  $('infoNivel').innerHTML = nivel
+    ? `Nivel <span class="chip">${nivel.id_nivel} · ${nivel.nombre_nivel}</span> · ${nivel.puntos_por_km} pts/km · actividades de al menos ${nivel.distancia_minima_actividad} km y más rápidas de ${fmtRitmo(nivel.ritmo_minimo_valido)}`
+    : 'Este usuario aún no tiene nivel: rellena el cuestionario.';
+  const r = await recalcularSemana(u, sem.id_semana, nivel);
+  $('sKm').textContent = n1(r.km); $('sDias').textContent = r.dias; $('sBonus').textContent = '+' + r.bonus; $('sPuntos').textContent = n1(r.puntos);
+  const exig = nivel ? nivel.dias_exigidos_bonus : 0;
+  $('txtBonus').textContent = nivel ? (r.bonus ? `¡Bonus de +${BONUS} conseguido!` : `Bonus de +${BONUS}: ${r.dias} de ${exig} días activos`) : '';
+  $('barBonus').style.width = exig ? Math.min(100, (r.dias / exig) * 100) + '%' : '0%';
+  const acts = (await db.lista('actividad', { id_usuario: u, id_semana: sem.id_semana })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (!acts.length) { tab.innerHTML = '<tr><td class="muted">Todavía no hay actividades esta semana.</td></tr>'; return; }
+  tab.innerHTML = '<tr><th>Fecha</th><th class="n">Km</th><th class="n">Ritmo</th><th>Válida</th><th class="n">Puntos</th></tr>' +
+    acts.map((a) => `<tr><td>${fmtFecha(a.fecha)}</td><td class="n">${n1(a.distancia_km)}</td><td class="n">${fmtRitmo(Number(a.ritmo))}</td><td>${a.valida ? '<span class="ok-t">Sí</span>' : '<span class="bad-t">No</span>'}</td><td class="n">${n1(a.puntos_obtenidos)}</td></tr>`).join('');
+}
+
+async function guardarActividad() {
+  const u = usuarioActual(); const fecha = $('aFecha').value; const km = Number($('aKm').value); const min = Number($('aMin').value);
+  if (!u) return aviso('mAct', 'Primero crea o elige un usuario.');
+  const nivel = await nivelDe(u); if (!nivel) return aviso('mAct', 'Este usuario necesita rellenar el cuestionario para tener nivel.');
+  if (!fecha || km <= 0 || min <= 0) return aviso('mAct', 'Rellena la fecha, la distancia y el tiempo.');
+  const ritmo = min / km;
+  const valida = km >= nivel.distancia_minima_actividad && ritmo <= nivel.ritmo_minimo_valido;
+  const puntos = valida ? km * nivel.puntos_por_km : 0;
+  const sem = await semanaDe(fecha);
+  await db.insertar('actividad', { fecha, distancia_km: km, ritmo: Math.round(ritmo * 100) / 100, valida, puntos_obtenidos: puntos, id_usuario: u, id_semana: sem.id_semana });
+  await recalcularSemana(u, sem.id_semana, nivel);
+  const motivo = km < nivel.distancia_minima_actividad ? `no llega a ${nivel.distancia_minima_actividad} km` : `el ritmo ${fmtRitmo(ritmo)} es más lento que ${fmtRitmo(nivel.ritmo_minimo_valido)}`;
+  aviso('mAct', valida ? `Guardada: ${n1(km)} km a ${fmtRitmo(ritmo)} → ${n1(puntos)} puntos (semana ${sem.num_semana}).` : `Guardada, pero no puntúa: ${motivo}.`, valida);
+  $('aKm').value = ''; $('aMin').value = '';
+}
+
+function codigo() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({ length: 6 }, () => c[Math.floor(Math.random() * c.length)]).join(''); }
+async function crearLiga() {
+  const u = usuarioActual(); const nombre = $('lNombre').value.trim(); const sem = Number($('lSemanas').value); const max = Number($('lMax').value);
+  if (!u) return aviso('mLiga', 'Primero crea o elige un usuario.');
+  if (!nombre || !$('lInicio').value || sem < 1) return aviso('mLiga', 'Rellena el nombre, la fecha y las semanas.');
+  const inicio = lunesDe($('lInicio').value); // las ligas siempre empiezan en lunes
+  const liga = await db.insertar('liga', { nombre_liga: nombre, codigo_invitacion: codigo(), fecha_inicio: inicio, fecha_fin: sumarDias(inicio, sem * 7 - 1), max_participantes: max });
+  await db.upsert('participa', { id_usuario: u, id_liga: liga.id_liga, rol: 'creador', puntuacion_total: 0 }, ['id_usuario', 'id_liga']);
+  aviso('mLiga', `Liga creada. Código para invitar a tus amigos: ${liga.codigo_invitacion}`, true);
+  await cargarLigas(liga.id_liga);
+}
+async function unirse() {
+  const u = usuarioActual(); const cod = $('lCodigo').value.trim().toUpperCase();
+  if (!u) return aviso('mUnir', 'Primero crea o elige un usuario.');
+  const liga = (await db.lista('liga', { codigo_invitacion: cod }))[0];
+  if (!liga) return aviso('mUnir', 'No hay ninguna liga con ese código.');
+  const part = await db.lista('participa', { id_liga: liga.id_liga });
+  if (part.some((p) => Number(p.id_usuario) === u)) return aviso('mUnir', 'Ya estás en esa liga.');
+  if (part.length >= liga.max_participantes) return aviso('mUnir', 'La liga está completa.');
+  await db.upsert('participa', { id_usuario: u, id_liga: liga.id_liga, rol: 'participante', puntuacion_total: 0 }, ['id_usuario', 'id_liga']);
+  aviso('mUnir', `Te has unido a «${liga.nombre_liga}».`, true); $('lCodigo').value = '';
+  await cargarLigas(liga.id_liga);
+}
+async function cargarLigas(elegir) {
+  const ligas = await db.lista('liga'); const s = $('selLiga'); const antes = elegir || s.value;
+  s.replaceChildren(...(ligas.length ? ligas.map((l) => new Option(l.nombre_liga, l.id_liga)) : [new Option('Todavía no hay ligas', '')]));
+  if (antes && ligas.some((l) => String(l.id_liga) === String(antes))) s.value = antes;
+  await pintarClasificacion();
+}
+// Clasificación: suma de los puntos semanales de las semanas que caen entre las fechas de la liga
+async function pintarClasificacion() {
+  const id = Number($('selLiga').value); const tab = $('tabClasif'); tab.replaceChildren(); $('infoLiga').textContent = '';
+  if (!id) return;
+  const liga = (await db.lista('liga', { id_liga: id }))[0];
+  $('infoLiga').textContent = `Del ${fmtFecha(liga.fecha_inicio)} al ${fmtFecha(liga.fecha_fin)} · código ${liga.codigo_invitacion}`;
+  const semanas = (await db.lista('semana')).filter((s) => s.fecha_inicio >= liga.fecha_inicio && s.fecha_fin <= liga.fecha_fin).map((s) => Number(s.id_semana));
+  const part = await db.lista('participa', { id_liga: id });
+  const filas = [];
+  for (const p of part) {
+    const pe = (await db.lista('puntua_en', { id_usuario: p.id_usuario })).filter((x) => semanas.includes(Number(x.id_semana)));
+    const total = pe.reduce((s, x) => s + Number(x.puntos_semana), 0);
+    const u = usuarios.find((x) => Number(x.id_usuario) === Number(p.id_usuario)); const nivel = await nivelDe(p.id_usuario);
+    filas.push({ p, total, nombre: u ? u.nombre_apellidos : '¿?', nivel, km: pe.reduce((s, x) => s + Number(x.km_validos), 0) });
+  }
+  filas.sort((a, b) => b.total - a.total);
+  for (const [i, f] of filas.entries()) await db.actualizar('participa', { id_usuario: f.p.id_usuario, id_liga: id }, { puntuacion_total: f.total, posicion: i + 1 });
+  tab.innerHTML = '<tr><th>#</th><th>Corredor</th><th>Nivel</th><th class="n">Km</th><th class="n">Puntos</th></tr>' +
+    filas.map((f, i) => `<tr><td>${i + 1}</td><td>${f.nombre}${f.p.rol === 'creador' ? ' <span class="muted">(creador)</span>' : ''}</td><td>${f.nivel ? f.nivel.nombre_nivel : '—'}</td><td class="n">${n1(f.km)}</td><td class="n"><b>${n1(f.total)}</b></td></tr>`).join('');
+}
+
+async function crearUsuario() {
+  const nombre = $('uNombre').value.trim(); if (!nombre) return aviso('mUsuario', 'Escribe el nombre.');
+  const u = await db.insertar('usuario', { nombre_apellidos: nombre, fecha_nacimiento: $('uNac').value || null, correo_electronico: $('uMail').value.trim() || null, id_garmin: $('uGarmin').value.trim() || null });
+  ['uNombre', 'uNac', 'uMail', 'uGarmin'].forEach((k) => { $(k).value = ''; });
+  await cargarUsuarios(u.id_usuario);
+  aviso('mUsuario', `Usuario creado. Ahora rellena su cuestionario para asignarle nivel.`, true);
+}
+async function guardarCuestionario() {
+  const u = usuarioActual(); const pts = Number($('cPuntos').value);
+  if (!u) return aviso('mCuest', 'Primero crea o elige un usuario.');
+  if ($('cPuntos').value === '' || pts < 0 || pts > 46) return aviso('mCuest', 'La puntuación debe estar entre 0 y 46.');
+  await db.insertar('cuestionario', { fecha: hoy(), peso: Number($('cPeso').value) || null, altura: Number($('cAltura').value) || null, puntuacion_total: pts, id_usuario: u });
+  const nuevo = nivelPorPuntos(pts); const actual = await nivelDe(u);
+  if (actual && actual.id_nivel !== nuevo.id_nivel) await db.actualizar('pertenece', { id_usuario: u, id_nivel: actual.id_nivel }, { fecha_fin: hoy() });
+  await db.upsert('pertenece', { id_usuario: u, id_nivel: nuevo.id_nivel, fecha_inicio: hoy(), fecha_fin: null, motivo: 'cuestionario' }, ['id_usuario', 'id_nivel']);
+  aviso('mCuest', `Nivel asignado: ${nuevo.id_nivel} · ${nuevo.nombre_nivel}.`, true);
+  ['cPeso', 'cAltura', 'cPuntos'].forEach((k) => { $(k).value = ''; });
+}
+
+function pintarNiveles() {
+  $('tabNiveles').innerHTML = '<tr><th>Nivel</th><th class="n">Pts/km</th><th class="n">Distancia mínima</th><th class="n">Ritmo mínimo</th><th class="n">Días para el bonus</th><th class="n">Cuestionario</th></tr>' +
+    niveles.map((n) => `<tr><td>${n.id_nivel} · ${n.nombre_nivel}</td><td class="n">${n.puntos_por_km}</td><td class="n">${n.distancia_minima_actividad} km</td><td class="n">${fmtRitmo(Number(n.ritmo_minimo_valido))}</td><td class="n">${n.dias_exigidos_bonus}</td><td class="n">${n.puntuacion_minima_cuestionario}–${n.puntuacion_maxima_cuestionario}</td></tr>`).join('');
+}
+
+/* ===================== NAVEGACIÓN ===================== */
+let vista = 'inicio';
+async function mostrar(v) {
+  vista = v;
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('act', b.dataset.v === v));
+  document.querySelectorAll('section[data-vista]').forEach((s) => { s.hidden = s.dataset.vista !== v; });
+  try {
+    if (v === 'inicio') await pintarInicio();
+    if (v === 'ligas') await cargarLigas();
+    if (v === 'niveles') pintarNiveles();
+  } catch (e) { console.error(e); }
+}
+const seguro = (fn, msg) => async () => { try { await fn(); } catch (e) { console.error(e); aviso(msg, 'Error: ' + (e.message || e)); } };
+document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('click', () => mostrar(b.dataset.v)));
+$('selUsuario').addEventListener('change', () => mostrar(vista));
+$('selLiga').addEventListener('change', () => pintarClasificacion());
+$('bAct').addEventListener('click', seguro(guardarActividad, 'mAct'));
+$('bLiga').addEventListener('click', seguro(crearLiga, 'mLiga'));
+$('bUnir').addEventListener('click', seguro(unirse, 'mUnir'));
+$('bUsuario').addEventListener('click', seguro(crearUsuario, 'mUsuario'));
+$('bCuest').addEventListener('click', seguro(guardarCuestionario, 'mCuest'));
+
+(async function iniciar() {
+  $('aFecha').value = hoy();
+  const d = desdeISO(hoy()); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); $('lInicio').value = iso(d); // próximo lunes
+  $('estado').textContent = usarSupabase ? 'Conectado a Supabase' : 'Modo demo (datos en este navegador)';
+  $('estado').classList.toggle('on', usarSupabase);
+  try {
+    niveles = (await db.lista('nivel')).map((n) => ({ ...n, id_nivel: Number(n.id_nivel), puntos_por_km: Number(n.puntos_por_km), ritmo_minimo_valido: Number(n.ritmo_minimo_valido), distancia_minima_actividad: Number(n.distancia_minima_actividad) })).sort((a, b) => a.id_nivel - b.id_nivel);
+    await cargarUsuarios();
+    await mostrar('inicio');
+  } catch (e) { $('estado').textContent = 'Error al conectar: ' + (e.message || e); console.error(e); }
+})();
+</script>
+</body>
+</html>
