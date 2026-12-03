@@ -57,6 +57,14 @@
   .chip { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--accent); font-weight: 600; }
   .ok-t { color: var(--ok); font-weight: 600; } .bad-t { color: var(--bad); font-weight: 600; }
   .scroll { overflow-x: auto; }
+  .preg { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+  .preg b { display: block; font-size: 0.93rem; }
+  .preg small { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.86rem; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; background: var(--bg); }
+  .opts input { width: auto; margin: 0; accent-color: var(--accent); }
+  .opts label:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+  .resultado { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--soft); font-weight: 600; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -155,15 +163,20 @@
         <button class="prim" id="bUsuario">Crear usuario</button>
         <div class="msg" id="mUsuario"></div>
       </div>
-      <div class="card">
-        <h2>Cuestionario de nivel</h2>
-        <p class="muted">Lo rellena el usuario seleccionado arriba. La puntuación total (0–46) decide su nivel.</p>
-        <label for="cPeso">Peso (kg)</label><input type="number" id="cPeso" step="0.1">
-        <label for="cAltura">Altura (cm)</label><input type="number" id="cAltura">
-        <label for="cPuntos">Puntuación total del cuestionario (0–46)</label><input type="number" id="cPuntos" min="0" max="46">
-        <button class="prim" id="bCuest">Guardar cuestionario</button>
-        <div class="msg" id="mCuest"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Cuestionario de nivel</h2>
+      <p class="muted">Lo rellena el usuario seleccionado arriba. Edad, IMC y 10 preguntas suman hasta 46 puntos, y la puntuación decide el nivel de partida.</p>
+      <div class="grid2">
+        <div><label for="cEdad">Edad (años)</label><input type="number" id="cEdad" min="10" max="99"></div>
+        <div><label for="cPeso">Peso (kg)</label><input type="number" id="cPeso" step="0.1"></div>
+        <div><label for="cAltura">Altura (cm)</label><input type="number" id="cAltura"></div>
       </div>
+      <p class="muted" id="cImc"></p>
+      <div id="preguntas"></div>
+      <div class="resultado" id="cResultado"></div>
+      <button class="prim" id="bCuest">Guardar cuestionario</button>
+      <div class="msg" id="mCuest"></div>
     </div>
   </section>
 
@@ -378,18 +391,65 @@ async function crearUsuario() {
   const u = await db.insertar('usuario', { nombre_apellidos: nombre, fecha_nacimiento: $('uNac').value || null, correo_electronico: $('uMail').value.trim() || null, id_garmin: $('uGarmin').value.trim() || null });
   ['uNombre', 'uNac', 'uMail', 'uGarmin'].forEach((k) => { $(k).value = ''; });
   await cargarUsuarios(u.id_usuario);
-  aviso('mUsuario', `Usuario creado. Ahora rellena su cuestionario para asignarle nivel.`, true);
+  prepararCuestionario();
+  aviso('mUsuario', `Usuario creado. Ahora rellena su cuestionario, aquí debajo, para asignarle nivel.`, true);
 }
+/* ===================== CUESTIONARIO DE NIVEL (máx. 46 puntos) =====================
+   Edad (0–3) + IMC (0–2) + 10 preguntas (cada opción vale su posición: 0, 1, 2…) */
+const PREGUNTAS = [
+  ['dias', 'En las últimas 4 semanas, ¿cuántos días a la semana has entrenado de media al menos 30 minutos?', 'Cuenta cualquier deporte, no solo correr.', ['Ninguno', '1 día', '2 días', '3 días', '4–5 días', '6–7 días']],
+  ['km4', '¿Cuántos km has corrido en total en las últimas 4 semanas?', 'Súmalo en tu perfil de Garmin.', ['0 km', 'Menos de 15 km', '15–50 km', '50–100 km', '100–180 km', 'Más de 180 km']],
+  ['larga', '¿Cuál ha sido tu salida más larga corriendo en el último mes?', '', ['Menos de 2 km', '2–4 km', '4–7 km', '7–12 km', '12–18 km', 'Más de 18 km']],
+  ['const', 'De las últimas 12 semanas, ¿en cuántas hiciste al menos 2 sesiones de entrenamiento?', 'Mide la constancia: lesiones, vacaciones y exámenes cuentan.', ['0–2 semanas', '3–5 semanas', '6–8 semanas', '9–11 semanas', 'Las 12']],
+  ['ritmo', '¿Cuál es tu ritmo medio en un rodaje cómodo?', 'Un rodaje en el que podrías mantener una conversación.', ['No corro o más de 7:30 min/km', '6:45–7:30 min/km', '6:00–6:45 min/km', '5:15–6:00 min/km', '4:45–5:15 min/km', 'Menos de 4:45 min/km']],
+  ['t5', '¿Cuál es tu mejor tiempo en 5 km en el último año?', 'Si nunca los has corrido seguidos, marca la primera opción.', ['No los he corrido o más de 35 min', '30–35 min', '27–30 min', '24–27 min', '21–24 min', 'Menos de 21 min']],
+  ['ant', '¿Cuánto tiempo llevas entrenando de forma regular, sin parones de más de 3 meses?', '', ['Menos de 6 meses', '6 meses – 1 año', '1–3 años', '3–5 años', 'Más de 5 años']],
+  ['estr', '¿Haces entrenamientos estructurados (series, ritmos, tiradas largas planificadas)?', '', ['Nunca', 'De vez en cuando', 'Todas las semanas', 'Sigo un plan con entrenador o aplicación']],
+  ['comp', '¿En cuántas carreras has participado en los últimos 12 meses?', '', ['Ninguna', '1–2', '3–5', '6 o más, o compito federado']],
+  ['otros', '¿Cuántas horas a la semana practicas otros deportes (fútbol, gimnasio, bici, natación…)?', 'Aporta base física aunque no sea carrera.', ['Ninguna', 'Menos de 2 h', '2 h o más']],
+];
+const ptsEdad = (e) => (!e ? null : e < 16 ? 2 : e <= 34 ? 3 : e <= 44 ? 2 : e <= 54 ? 1 : 0);
+const calcImc = () => { const p = Number($('cPeso').value), a = Number($('cAltura').value) / 100; return p > 0 && a > 0 ? p / (a * a) : null; };
+const ptsImc = (v) => (v == null ? null : v < 25 ? 2 : v < 30 ? 1 : 0);
+const respuesta = (n) => { const r = document.querySelector(`input[name="q_${n}"]:checked`); return r ? Number(r.value) : null; };
+
+function pintarPreguntas() {
+  $('preguntas').innerHTML = PREGUNTAS.map(([n, t, ayuda, ops], i) =>
+    `<div class="preg"><b>${i + 1}. ${t}</b>${ayuda ? `<small>${ayuda}</small>` : ''}<div class="opts">${
+      ops.map((o, v) => `<label><input type="radio" name="q_${n}" value="${v}">${o}</label>`).join('')}</div></div>`).join('');
+}
+function calcularCuestionario() {
+  const partes = [ptsEdad(Number($('cEdad').value)), ptsImc(calcImc()), ...PREGUNTAS.map((p) => respuesta(p[0]))];
+  const faltan = partes.filter((v) => v == null).length;
+  const total = partes.reduce((s, v) => s + (v || 0), 0);
+  return { total, faltan, nivel: nivelPorPuntos(total) };
+}
+function pintarResultado() {
+  const imc = calcImc();
+  $('cImc').textContent = imc ? `IMC: ${imc.toFixed(1).replace('.', ',')} → ${ptsImc(imc)} pts · Edad → ${ptsEdad(Number($('cEdad').value)) ?? '–'} pts` : 'Introduce el peso y la altura para calcular el IMC.';
+  const r = calcularCuestionario();
+  $('cResultado').textContent = `${r.total} de 46 puntos → Nivel ${r.nivel.id_nivel} · ${r.nivel.nombre_nivel}` + (r.faltan ? ` (faltan ${r.faltan} respuestas)` : '');
+}
+function edadDe(fechaNac) { if (!fechaNac) return ''; const n = desdeISO(fechaNac), h = new Date(); let e = h.getFullYear() - n.getFullYear(); if (h < new Date(h.getFullYear(), n.getMonth(), n.getDate())) e--; return e; }
+function prepararCuestionario() {
+  const u = usuarios.find((x) => Number(x.id_usuario) === usuarioActual());
+  $('cEdad').value = u ? edadDe(u.fecha_nacimiento) : '';
+  pintarResultado();
+}
+
 async function guardarCuestionario() {
-  const u = usuarioActual(); const pts = Number($('cPuntos').value);
+  const u = usuarioActual();
   if (!u) return aviso('mCuest', 'Primero crea o elige un usuario.');
-  if ($('cPuntos').value === '' || pts < 0 || pts > 46) return aviso('mCuest', 'La puntuación debe estar entre 0 y 46.');
-  await db.insertar('cuestionario', { fecha: hoy(), peso: Number($('cPeso').value) || null, altura: Number($('cAltura').value) || null, puntuacion_total: pts, id_usuario: u });
-  const nuevo = nivelPorPuntos(pts); const actual = await nivelDe(u);
+  const r = calcularCuestionario();
+  if (r.faltan) return aviso('mCuest', `Faltan ${r.faltan} respuestas (edad, peso y altura incluidos).`);
+  await db.insertar('cuestionario', { fecha: hoy(), peso: Number($('cPeso').value), altura: Number($('cAltura').value), puntuacion_total: r.total, id_usuario: u });
+  const nuevo = r.nivel; const actual = await nivelDe(u);
   if (actual && actual.id_nivel !== nuevo.id_nivel) await db.actualizar('pertenece', { id_usuario: u, id_nivel: actual.id_nivel }, { fecha_fin: hoy() });
   await db.upsert('pertenece', { id_usuario: u, id_nivel: nuevo.id_nivel, fecha_inicio: hoy(), fecha_fin: null, motivo: 'cuestionario' }, ['id_usuario', 'id_nivel']);
-  aviso('mCuest', `Nivel asignado: ${nuevo.id_nivel} · ${nuevo.nombre_nivel}.`, true);
-  ['cPeso', 'cAltura', 'cPuntos'].forEach((k) => { $(k).value = ''; });
+  aviso('mCuest', `${r.total} puntos. Nivel asignado: ${nuevo.id_nivel} · ${nuevo.nombre_nivel} (${nuevo.puntos_por_km} pts/km, bonus con ${nuevo.dias_exigidos_bonus} días, actividades de al menos ${nuevo.distancia_minima_actividad} km).`, true);
+  ['cPeso', 'cAltura'].forEach((k) => { $(k).value = ''; });
+  document.querySelectorAll('#preguntas input').forEach((i) => { i.checked = false; });
+  pintarResultado();
 }
 
 function pintarNiveles() {
@@ -407,6 +467,7 @@ async function mostrar(v) {
     if (v === 'inicio') await pintarInicio();
     if (v === 'ligas') await cargarLigas();
     if (v === 'niveles') pintarNiveles();
+    if (v === 'usuarios') prepararCuestionario();
   } catch (e) { console.error(e); }
 }
 const seguro = (fn, msg) => async () => { try { await fn(); } catch (e) { console.error(e); aviso(msg, 'Error: ' + (e.message || e)); } };
@@ -418,6 +479,9 @@ $('bLiga').addEventListener('click', seguro(crearLiga, 'mLiga'));
 $('bUnir').addEventListener('click', seguro(unirse, 'mUnir'));
 $('bUsuario').addEventListener('click', seguro(crearUsuario, 'mUsuario'));
 $('bCuest').addEventListener('click', seguro(guardarCuestionario, 'mCuest'));
+pintarPreguntas();
+['preguntas', 'cEdad', 'cPeso', 'cAltura'].forEach((k) => $(k).addEventListener('input', pintarResultado));
+$('preguntas').addEventListener('change', pintarResultado);
 
 (async function iniciar() {
   $('aFecha').value = hoy();
