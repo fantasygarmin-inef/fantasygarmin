@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
   /* =========================================================
      FantasyGarmin · App de la asignatura Tecnología (INEF A Coruña)
@@ -66,6 +68,12 @@
   .opts label:has(input:checked) { border-color: var(--accent); background: var(--soft); }
   .resultado { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--soft); font-weight: 600; }
   [hidden] { display: none !important; }
+  .subir { border: 2px dashed var(--accent); border-radius: 10px; padding: 14px; margin: 12px 0 4px; background: var(--soft); }
+  .subir b { display: block; margin-bottom: 4px; }
+  .subir input { background: var(--card); margin-top: 8px; }
+  #mapa { height: 340px; border-radius: 10px; margin-top: 12px; border: 1px solid var(--line); }
+  .datosgpx { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 0.88rem; }
+  .datosgpx b { font-family: var(--mono); }
 </style>
 </head>
 <body>
@@ -114,7 +122,17 @@
   <section data-vista="actividad" hidden>
     <div class="card">
       <h2>Registrar actividad</h2>
-      <p class="muted">Mientras Garmin no nos dé acceso a su API, las carreras se registran a mano con los datos del reloj.</p>
+      <p class="muted">Mientras Garmin no nos dé acceso a su API, sube el archivo de tu carrera exportado desde Garmin Connect o escribe los datos a mano.</p>
+      <div class="subir">
+        <b>Subir carrera de Garmin (.gpx)</b>
+        <span class="muted" style="font-size:.84rem">En Garmin Connect abre la actividad › icono del engranaje › «Exportar a GPX».</span>
+        <input type="file" id="aGpx" accept=".gpx,application/gpx+xml">
+        <div class="msg" id="mGpx"></div>
+        <div id="cajaMapa" hidden>
+          <div id="mapa"></div>
+          <div class="datosgpx" id="datosGpx"></div>
+        </div>
+      </div>
       <div class="grid2">
         <div><label for="aFecha">Fecha</label><input type="date" id="aFecha"></div>
         <div><label for="aKm">Distancia (km)</label><input type="number" id="aKm" min="0" step="0.01" placeholder="5"></div>
@@ -338,7 +356,51 @@ async function guardarActividad() {
   await recalcularSemana(u, sem.id_semana, nivel);
   const motivo = km < nivel.distancia_minima_actividad ? `no llega a ${nivel.distancia_minima_actividad} km` : `el ritmo ${fmtRitmo(ritmo)} es más lento que ${fmtRitmo(nivel.ritmo_minimo_valido)}`;
   aviso('mAct', valida ? `Guardada: ${n1(km)} km a ${fmtRitmo(ritmo)} → ${n1(puntos)} puntos (semana ${sem.num_semana}).` : `Guardada, pero no puntúa: ${motivo}.`, valida);
-  $('aKm').value = ''; $('aMin').value = '';
+  $('aKm').value = ''; $('aMin').value = ''; $('aGpx').value = '';
+}
+
+/* ===================== SUBIR CARRERA DE GARMIN (GPX) =====================
+   Lee el archivo en el navegador, calcula distancia, tiempo y ritmo,
+   dibuja el recorrido sobre el mapa y rellena el formulario. */
+let mapa = null, capaRuta = null;
+function distM(a, b) {
+  const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function leerGpx(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const xml = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    const pts = [...xml.getElementsByTagName('trkpt')].map((p) => ({
+      lat: Number(p.getAttribute('lat')), lon: Number(p.getAttribute('lon')),
+      t: p.getElementsByTagName('time')[0] ? new Date(p.getElementsByTagName('time')[0].textContent) : null,
+      hr: Number((p.getElementsByTagNameNS('*', 'hr')[0] || {}).textContent) || null,
+    })).filter((p) => isFinite(p.lat) && isFinite(p.lon));
+    if (pts.length < 2 || !pts[0].t) return aviso('mGpx', 'El archivo no tiene un recorrido con horas. Exporta la actividad como GPX desde Garmin Connect.');
+    let m = 0; for (let i = 1; i < pts.length; i++) m += distM(pts[i - 1], pts[i]);
+    const km = m / 1000, min = (pts[pts.length - 1].t - pts[0].t) / 60000, ritmo = min / km;
+    const hrs = pts.map((p) => p.hr).filter(Boolean), fc = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null;
+    $('aFecha').value = iso(pts[0].t); $('aKm').value = km.toFixed(2); $('aMin').value = min.toFixed(1);
+    $('cajaMapa').hidden = false;
+    const hora = pts[0].t.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    $('datosGpx').innerHTML = `<span>Fecha <b>${fmtFecha($('aFecha').value)} · ${hora}</b></span><span>Distancia <b>${km.toFixed(2).replace(".", ",")} km</b></span>` +
+      `<span>Tiempo <b>${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, '0')}</b></span><span>Ritmo <b>${fmtRitmo(ritmo)}</b></span>` + (fc ? `<span>FC media <b>${fc} ppm</b></span>` : '');
+    if (!window.L) { aviso('mGpx', 'Datos leídos, pero no se pudo cargar el mapa.'); return; }
+    if (!mapa) {
+      mapa = L.map('mapa');
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(mapa);
+    }
+    if (capaRuta) capaRuta.remove();
+    const linea = pts.map((p) => [p.lat, p.lon]);
+    capaRuta = L.layerGroup([
+      L.polyline(linea, { color: '#e8551c', weight: 5, opacity: 0.9 }),
+      L.circleMarker(linea[0], { radius: 8, color: '#fff', weight: 2, fillColor: '#2f7d4a', fillOpacity: 1 }).bindTooltip('Salida'),
+      L.circleMarker(linea[linea.length - 1], { radius: 8, color: '#fff', weight: 2, fillColor: '#b3261e', fillOpacity: 1 }).bindTooltip('Llegada'),
+    ]).addTo(mapa);
+    setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.polyline(linea).getBounds(), { padding: [24, 24] }); }, 50);
+    aviso('mGpx', 'Carrera leída del archivo de Garmin. Revisa los datos y pulsa «Guardar actividad».', true);
+  } catch (e) { aviso('mGpx', 'No se pudo leer el archivo: ' + e.message); }
 }
 
 function codigo() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({ length: 6 }, () => c[Math.floor(Math.random() * c.length)]).join(''); }
@@ -480,6 +542,7 @@ document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('clic
 $('selUsuario').addEventListener('change', () => mostrar(vista));
 $('selLiga').addEventListener('change', () => pintarClasificacion());
 $('bAct').addEventListener('click', seguro(guardarActividad, 'mAct'));
+$('aGpx').addEventListener('change', leerGpx);
 $('bLiga').addEventListener('click', seguro(crearLiga, 'mLiga'));
 $('bUnir').addEventListener('click', seguro(unirse, 'mUnir'));
 $('bUsuario').addEventListener('click', seguro(crearUsuario, 'mUsuario'));
