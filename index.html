@@ -68,6 +68,11 @@
   .opts label:has(input:checked) { border-color: var(--accent); background: var(--soft); }
   .resultado { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--soft); font-weight: 600; }
   [hidden] { display: none !important; }
+  .rpe { margin: 14px 0 12px; }
+  .rpebtns { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; margin-top: 6px; }
+  .rpebtns button { padding: 10px 0; border-radius: 9px; border: 3px solid transparent; color: #fff; font: 800 1rem var(--mono); cursor: pointer; opacity: .55; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .rpebtns button.on { opacity: 1; border-color: var(--ink); transform: scale(1.08); }
+  .rpetxt { margin-top: 6px; font-size: .88rem; font-weight: 600; }
   .subir { border: 2px dashed var(--accent); border-radius: 10px; padding: 14px; margin: 12px 0 4px; background: var(--soft); }
   .subir b { display: block; margin-bottom: 4px; }
   .subir input { background: var(--card); margin-top: 8px; }
@@ -159,6 +164,11 @@
         <div><label for="aFecha">Fecha</label><input type="date" id="aFecha"></div>
         <div><label for="aKm">Distancia (km)</label><input type="number" id="aKm" min="0" step="0.01" placeholder="5"></div>
         <div><label for="aMin">Tiempo (minutos)</label><input type="number" id="aMin" min="0" step="0.1" placeholder="30"></div>
+      </div>
+      <div class="rpe">
+        <label>Esfuerzo percibido (RPE, escala de Borg CR-10)</label>
+        <div class="rpebtns" id="aRpe"></div>
+        <div class="rpetxt" id="rpeTxt">Pulsa del 1 al 10 cómo de dura te ha parecido la carrera.</div>
       </div>
       <button class="prim" id="bAct">Guardar actividad</button>
       <div class="msg" id="mAct"></div>
@@ -361,8 +371,8 @@ async function pintarInicio() {
   $('barBonus').style.width = exig ? Math.min(100, (r.dias / exig) * 100) + '%' : '0%';
   const acts = (await db.lista('actividad', { id_usuario: u, id_semana: sem.id_semana })).sort((a, b) => a.fecha.localeCompare(b.fecha));
   if (!acts.length) { tab.innerHTML = '<tr><td class="muted">Todavía no hay actividades esta semana.</td></tr>'; return; }
-  tab.innerHTML = '<tr><th>Fecha</th><th class="n">Km</th><th class="n">Ritmo</th><th>Válida</th><th class="n">Puntos</th></tr>' +
-    acts.map((a) => `<tr><td>${fmtFecha(a.fecha)}</td><td class="n">${n1(a.distancia_km)}</td><td class="n">${fmtRitmo(Number(a.ritmo))}</td><td>${a.valida ? '<span class="ok-t">Sí</span>' : '<span class="bad-t">No</span>'}</td><td class="n">${n1(a.puntos_obtenidos)}</td></tr>`).join('');
+  tab.innerHTML = '<tr><th>Fecha</th><th class="n">Km</th><th class="n">Ritmo</th><th class="n">RPE</th><th>Válida</th><th class="n">Puntos</th></tr>' +
+    acts.map((a) => `<tr><td>${fmtFecha(a.fecha)}</td><td class="n">${n1(a.distancia_km)}</td><td class="n">${fmtRitmo(Number(a.ritmo))}</td><td class="n">${a.rpe ?? '–'}</td><td>${a.valida ? '<span class="ok-t">Sí</span>' : '<span class="bad-t">No</span>'}</td><td class="n">${n1(a.puntos_obtenidos)}</td></tr>`).join('');
 }
 
 async function guardarActividad() {
@@ -370,15 +380,16 @@ async function guardarActividad() {
   if (!u) return aviso('mAct', 'Primero crea o elige un usuario.');
   const nivel = await nivelDe(u); if (!nivel) return aviso('mAct', 'Este usuario necesita rellenar el cuestionario para tener nivel.');
   if (!fecha || km <= 0 || min <= 0) return aviso('mAct', 'Rellena la fecha, la distancia y el tiempo.');
+  if (!rpeSel) return aviso('mAct', 'Indica tu esfuerzo percibido (RPE) del 1 al 10.');
   const ritmo = min / km;
   const valida = km >= nivel.distancia_minima_actividad && ritmo <= nivel.ritmo_minimo_valido;
   const puntos = valida ? km * nivel.puntos_por_km : 0;
   const sem = await semanaDe(fecha);
-  await db.insertar('actividad', { fecha, distancia_km: km, ritmo: Math.round(ritmo * 100) / 100, valida, puntos_obtenidos: puntos, id_usuario: u, id_semana: sem.id_semana });
+  await db.insertar('actividad', { fecha, distancia_km: km, ritmo: Math.round(ritmo * 100) / 100, valida, puntos_obtenidos: puntos, rpe: rpeSel, id_usuario: u, id_semana: sem.id_semana });
   await recalcularSemana(u, sem.id_semana, nivel);
   const motivo = km < nivel.distancia_minima_actividad ? `no llega a ${nivel.distancia_minima_actividad} km` : `el ritmo ${fmtRitmo(ritmo)} es más lento que ${fmtRitmo(nivel.ritmo_minimo_valido)}`;
-  aviso('mAct', valida ? `Guardada: ${n1(km)} km a ${fmtRitmo(ritmo)} → ${n1(puntos)} puntos (semana ${sem.num_semana}).` : `Guardada, pero no puntúa: ${motivo}.`, valida);
-  $('aKm').value = ''; $('aMin').value = ''; $('aGpx').value = '';
+  aviso('mAct', valida ? `Guardada: ${n1(km)} km a ${fmtRitmo(ritmo)}, RPE ${rpeSel} → ${n1(puntos)} puntos (semana ${sem.num_semana}).` : `Guardada (RPE ${rpeSel}), pero no puntúa: ${motivo}.`, valida);
+  $('aKm').value = ''; $('aMin').value = ''; $('aGpx').value = ''; elegirRpe(null);
 }
 
 /* ===================== SUBIR CARRERA DE GARMIN (GPX) =====================
@@ -610,6 +621,20 @@ document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('clic
 $('selUsuario').addEventListener('change', () => mostrar(vista));
 $('selLiga').addEventListener('change', () => pintarClasificacion());
 $('bAct').addEventListener('click', seguro(guardarActividad, 'mAct'));
+/* ===== RPE (esfuerzo percibido, escala de Borg CR-10) ===== */
+const RPE_TXT = ['', 'Muy, muy suave', 'Muy suave', 'Suave', 'Moderado', 'Algo duro', 'Duro', 'Muy duro', 'Muy, muy duro', 'Casi máximo', 'Esfuerzo máximo'];
+let rpeSel = null;
+function elegirRpe(n) {
+  rpeSel = n;
+  [...$('aRpe').children].forEach((b, i) => b.classList.toggle('on', i + 1 === n));
+  $('rpeTxt').textContent = n ? `RPE ${n}: ${RPE_TXT[n]}` : 'Pulsa del 1 al 10 cómo de dura te ha parecido la carrera.';
+}
+for (let n = 1; n <= 10; n++) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.title = RPE_TXT[n];
+  b.style.background = colorRitmo((n - 1) / 9);
+  b.addEventListener('click', () => elegirRpe(n));
+  $('aRpe').appendChild(b);
+}
 $('aGpx').addEventListener('change', leerGpx);
 $('bLiga').addEventListener('click', seguro(crearLiga, 'mLiga'));
 $('bUnir').addEventListener('click', seguro(unirse, 'mUnir'));
